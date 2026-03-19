@@ -1,154 +1,281 @@
-import React from 'react';
-import { StyleSheet, Text, View, Image, TextInput, FlatList, SafeAreaView } from 'react-native';
-import { Stack } from 'expo-router';
-import { useTheme } from '../../themes/use-theme';
+import {
+  StyleSheet,
+  Text,
+  View,
+  SafeAreaView,
+  StatusBar,
+  TouchableOpacity,
+  ScrollView,
+  Alert,
+  ActivityIndicator,
+  TextInput,
+} from "react-native";
+import React, { useState } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Stack } from "expo-router";
 
-const STUDENT_DATA = Array(11).fill({ name: "Prajesh Shakya" });
+const STUDENTS = [
+  { id: 1,  name: "Ratanak" },
+  { id: 2,  name: "Reaksa" },
+  { id: 3,  name: "Vuth" },
+  { id: 4,  name: "Mony" },
+  { id: 5,  name: "Theang" },
+  { id: 6,  name: "Neath" },
+  { id: 7,  name: "Lyza" },
+  { id: 8,  name: "Nita" },
+  { id: 9,  name: "Lyheng" },
+  { id: 10, name: "Phanith" },
+  { id: 11, name: "Kimhak" },
+  { id: 12, name: "Kimlong" },
+  { id: 13, name: "Visith" },
+];
 
 export default function AddMarksScreen() {
-  const theme = useTheme();
-
-  const renderStudentRow = ({ item }) => (
-    <View style={styles.studentRow}>
-      <Text style={styles.studentName}>{item.name}</Text>
-      <TextInput
-        style={styles.markInput}
-        keyboardType="numeric"
-        maxLength={3}
-      />
-    </View>
+  const [marks, setMarks] = useState(
+    STUDENTS.reduce((acc, s) => ({ ...acc, [s.id]: "" }), {})
   );
+  const [isSaving, setIsSaving] = useState(false);
+
+  const getCurrentDate = () => {
+    const today = new Date();
+    const day   = String(today.getDate()).padStart(2, "0");
+    const month = String(today.getMonth() + 1).padStart(2, "0");
+    const year  = String(today.getFullYear()).slice(-2);
+    return `${day}/${month}/${year}`;
+  };
+
+  const handleSave = async () => {
+    const unmarked = STUDENTS.filter((s) => marks[s.id].trim() === "");
+    if (unmarked.length > 0) {
+      Alert.alert(
+        "Empty Marks",
+        `${unmarked.length} student(s) have no marks entered. Save anyway?`,
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Save", onPress: () => saveMarks() },
+        ]
+      );
+    } else {
+      saveMarks();
+    }
+  };
+
+  const saveMarks = async () => {
+    setIsSaving(true);
+    try {
+      const records = STUDENTS.map((s) => ({
+        id:    `${s.id}_${Date.now()}`,
+        name:  s.name,
+        marks: marks[s.id].trim() || "—",
+        date:  new Date().toISOString(),
+        class: "SD A5",
+      }));
+
+      const existing = await AsyncStorage.getItem("marksRecords");
+      const all = existing ? JSON.parse(existing) : [];
+
+      const todayDate = new Date().toDateString();
+      const filtered  = all.filter(
+        (r) => new Date(r.date).toDateString() !== todayDate
+      );
+
+      await AsyncStorage.setItem(
+        "marksRecords",
+        JSON.stringify([...records, ...filtered])
+      );
+
+      // ✅ Do NOT reset marks — keep them visible in the boxes
+      Alert.alert("Saved!", "Marks have been recorded successfully.");
+    } catch (e) {
+      console.error(e);
+      Alert.alert("Error", "Failed to save marks.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const filledCount = STUDENTS.filter((s) => marks[s.id].trim() !== "").length;
 
   return (
     <SafeAreaView style={styles.container}>
+      {/* ✅ Hide the default back arrow and route title */}
       <Stack.Screen options={{ headerShown: false }} />
+      <StatusBar barStyle="light-content" backgroundColor="#1f45bd" />
 
       {/* Header */}
-      <View style={[styles.header, { backgroundColor: theme.amitBlue }]}>
-        {/* Title row - icon + text centered */}
-        <View style={styles.headerTitleRow}>
-          <Image
-            source={require('../../assets/Exam.png')}
-            style={styles.headerIcon}
-            resizeMode="contain"
-          />
+      <View style={styles.header}>
+        <View style={styles.headerContent}>
+          <Ionicons name="create" size={22} color="#FFFFFF" style={{ marginRight: 8 }} />
           <Text style={styles.headerTitle}>ADD MARKS</Text>
         </View>
+      </View>
 
-        {/* Info row */}
-        <View style={styles.infoBar}>
-          <Text style={styles.infoText}>
-            <Text style={styles.infoLabel}>Class : </Text>3 A
-          </Text>
-          <Text style={styles.infoText}>
-            <Text style={styles.infoLabel}>Date: </Text>12/12/21
-          </Text>
+      {/* Info Bar */}
+      <View style={styles.infoBar}>
+        <Text style={styles.infoText}>Class: SD A5</Text>
+        <Text style={styles.infoText}>Date: {getCurrentDate()}</Text>
+      </View>
+
+      {/* Live count */}
+      <View style={styles.countBar}>
+        <View style={styles.countItem}>
+          <Ionicons name="checkmark-circle" size={16} color="#4CAF50" />
+          <Text style={styles.countText}>{filledCount} Filled</Text>
+        </View>
+        <View style={styles.countItem}>
+          <Ionicons name="ellipse-outline" size={16} color="#999" />
+          <Text style={styles.countText}>{STUDENTS.length - filledCount} Remaining</Text>
+        </View>
+        <View style={styles.countItem}>
+          <Ionicons name="people" size={16} color="#5373cc" />
+          <Text style={styles.countText}>{STUDENTS.length} Total</Text>
         </View>
       </View>
 
       {/* Table Header */}
-      <View style={[styles.tableHeader, { backgroundColor: theme.amitBlue }]}>
-        <Text style={styles.tableHeaderText}>Student Name</Text>
+      <View style={styles.tableHeader}>
+        <Text style={[styles.tableHeaderText, { flex: 2, textAlign: "left" }]}>Student Name</Text>
         <Text style={styles.tableHeaderText}>Marks</Text>
       </View>
 
       {/* Student List */}
-      <FlatList
-        data={STUDENT_DATA}
-        renderItem={renderStudentRow}
-        keyExtractor={(item, index) => index.toString()}
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-      />
+      <ScrollView style={styles.scrollView}>
+        {STUDENTS.map((student, index) => (
+          <View
+            key={student.id}
+            style={[
+              styles.studentRow,
+              { backgroundColor: index % 2 === 0 ? "#FFFFFF" : "#F7F9FF" },
+            ]}
+          >
+            <View style={styles.nameCell}>
+              <View style={styles.numberBadge}>
+                <Text style={styles.numberText}>{student.id}</Text>
+              </View>
+              <Text style={styles.studentName}>{student.name}</Text>
+            </View>
 
-      {/* Bottom Bar */}
-      <View style={[styles.bottomBar, { backgroundColor: theme.amitBlue }]}>
-        <Text style={styles.bottomBarText}>Subject</Text>
-        <Text style={styles.bottomBarText}>Class</Text>
+            <View style={styles.marksCell}>
+              <TextInput
+                style={[
+                  styles.marksInput,
+                  marks[student.id].trim() !== "" && styles.marksInputFilled,
+                ]}
+                placeholder="—"
+                placeholderTextColor="#CCC"
+                keyboardType="numeric"
+                maxLength={3}
+                value={marks[student.id]}
+                onChangeText={(val) =>
+                  setMarks((prev) => ({ ...prev, [student.id]: val }))
+                }
+              />
+            </View>
+          </View>
+        ))}
+      </ScrollView>
+
+      {/* Save Button */}
+      <View style={styles.saveContainer}>
+        <TouchableOpacity
+          style={[styles.saveButton, isSaving && styles.saveButtonDisabled]}
+          onPress={handleSave}
+          disabled={isSaving}
+        >
+          {isSaving ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.saveButtonText}>Save Marks</Text>
+          )}
+        </TouchableOpacity>
       </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
+  container: { flex: 1, backgroundColor: "#F5F5F5" },
   header: {
-    paddingTop: 10,
-    paddingBottom: 12,
-    paddingHorizontal: 16,
+    backgroundColor: "#1f45bd",
+    padding: 15,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
   },
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  headerIcon: {
-    width: 26,
-    height: 26,
-    tintColor: 'white',
-    marginRight: 10,
-  },
-  headerTitle: {
-    color: 'white',
-    fontSize: 20,
-    fontWeight: 'bold',
-    letterSpacing: 1,
-  },
+  headerContent: { flexDirection: "row", alignItems: "center" },
+  headerTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "bold", letterSpacing: 2 },
   infoBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    backgroundColor: "#5373cc",
+    padding: 12,
+    flexDirection: "row",
+    justifyContent: "space-between",
   },
-  infoLabel: {
-    fontWeight: 'bold',
-    color: 'white',
-    fontSize: 13,
+  infoText: { color: "#FFFFFF", fontSize: 14 },
+  countBar: {
+    backgroundColor: "#FFFFFF",
+    flexDirection: "row",
+    justifyContent: "space-around",
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F0F0F0",
   },
-  infoText: {
-    color: 'white',
-    fontSize: 13,
-  },
+  countItem: { flexDirection: "row", alignItems: "center", gap: 4 },
+  countText: { fontSize: 13, color: "#555", fontWeight: "500" },
   tableHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 6,
-    paddingHorizontal: 16,
+    backgroundColor: "#5373cc",
+    padding: 10,
+    flexDirection: "row",
+    alignItems: "center",
   },
   tableHeaderText: {
-    color: 'white',
-    fontSize: 12,
-    fontWeight: 'bold',
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "bold",
+    flex: 1,
+    textAlign: "center",
   },
-  listContent: { paddingBottom: 54 },
+  scrollView: { flex: 1 },
   studentRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
+    padding: 12,
+    flexDirection: "row",
+    alignItems: "center",
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: "#E8EDF8",
   },
-  studentName: { fontSize: 13, color: '#333' },
-  markInput: {
-    width: 45,
-    height: 22,
-    borderWidth: 1,
-    borderColor: '#28C2A0',
-    borderRadius: 3,
-    textAlign: 'center',
-    fontSize: 12,
-    paddingVertical: 0,
-    backgroundColor: '#fff',
+  nameCell: { flex: 2, flexDirection: "row", alignItems: "center", gap: 10 },
+  numberBadge: {
+    width: 26, height: 26, borderRadius: 13,
+    backgroundColor: "#E8EDF8",
+    alignItems: "center", justifyContent: "center",
   },
-  bottomBar: {
-    position: 'absolute',
-    bottom: 0,
-    width: '100%',
-    height: 50,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 24,
+  numberText: { fontSize: 12, fontWeight: "700", color: "#5373cc" },
+  studentName: { fontSize: 14, color: "#5373cc", fontWeight: "600" },
+  marksCell: { flex: 1, alignItems: "center" },
+  marksInput: {
+    width: 64, height: 36,
+    borderWidth: 1.5, borderColor: "#D0D0D0",
+    borderRadius: 8, textAlign: "center",
+    fontSize: 15, fontWeight: "600",
+    color: "#333", backgroundColor: "#FAFAFA",
   },
-  bottomBarText: { color: 'white', fontWeight: 'bold', fontSize: 15 },
+  marksInputFilled: {
+    borderColor: "#5373cc",
+    backgroundColor: "#EEF1FF",
+    color: "#1f45bd",
+  },
+  saveContainer: {
+    padding: 16,
+    backgroundColor: "#FFFFFF",
+    borderTopWidth: 1,
+    borderTopColor: "#E0E0E0",
+  },
+  saveButton: {
+    backgroundColor: "#1f45bd",
+    paddingVertical: 14,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  saveButtonDisabled: { backgroundColor: "#90caf9" },
+  saveButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
 });

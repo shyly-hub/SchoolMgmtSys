@@ -38,7 +38,7 @@ export default function TeacherHomeScreen() {
           <ImageButton text="Notice & Event" icon={require("../../assets/Questions.png")} onPress={() => router.push("/teachers/notice&event")} isDark={false} />
         </View>
 
-        {/* Row 3 */}
+        {/* Row 3 — Add User only */}
         <View style={[styles.rowLeft, { marginTop: 28 }]}>
           <ImageButton text="Add User" icon={require("../../assets/Add User Male.png")} onPress={() => router.push("/teachers/add-account")} isDark={false} />
         </View>

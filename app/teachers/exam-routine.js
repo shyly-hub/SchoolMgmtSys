@@ -8,65 +8,88 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
-  TextInput,
 } from "react-native";
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import * as DocumentPicker from "expo-document-picker";
+import { useFocusEffect, useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system";
 
 export default function TeacherExamRoutineScreen() {
   const router = useRouter();
-  const [description, setDescription] = useState("");
-  const [file, setFile] = useState(null);
-  const [isPublishing, setIsPublishing] = useState(false);
+  const [routine, setRoutine] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
 
-  const handleUploadFile = async () => {
+  useFocusEffect(
+    useCallback(() => {
+      loadRoutine();
+    }, [])
+  );
+
+  const loadRoutine = async () => {
+    try {
+      const stored = await AsyncStorage.getItem("exam_routine");
+      setRoutine(stored ? JSON.parse(stored) : null);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpload = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: "*/*",
         copyToCacheDirectory: true,
       });
-      if (!result.canceled) {
-        const picked = result.assets[0];
-        setFile(picked);
-        Alert.alert("File Selected", picked.name);
-      }
-    } catch (e) {
-      Alert.alert("Error", "Failed to pick a file.");
-    }
-  };
+      if (result.canceled) return;
 
-  const handlePublish = async () => {
-    if (!file) {
-      Alert.alert("No file", "Please upload an exam routine file first.");
-      return;
-    }
+      setUploading(true);
+      const file = result.assets[0];
 
-    setIsPublishing(true);
-    try {
-      const routine = {
-        description: description.trim(),
+      // Copy to app's document directory for persistence
+      const destUri = FileSystem.documentDirectory + file.name;
+      await FileSystem.copyAsync({ from: file.uri, to: destUri });
+
+      const routineData = {
         fileName: file.name,
-        fileUri: file.uri,
-        mimeType: file.mimeType || "application/octet-stream",
+        fileUri: destUri,
+        mimeType: file.mimeType,
         publishedAt: new Date().toISOString(),
       };
 
-      await AsyncStorage.setItem("exam_routine", JSON.stringify(routine));
-
-      Alert.alert("Published!", "Exam routine is now visible to students.", [
-        { text: "OK", onPress: () => router.back() },
-      ]);
-
-      setDescription("");
-      setFile(null);
+      await AsyncStorage.setItem("exam_routine", JSON.stringify(routineData));
+      setRoutine(routineData);
+      Alert.alert("Published!", "Exam routine has been published for students.");
     } catch (e) {
-      Alert.alert("Error", "Failed to publish. Please try again.");
+      Alert.alert("Error", "Failed to upload file.");
     } finally {
-      setIsPublishing(false);
+      setUploading(false);
     }
+  };
+
+  const handleRemove = () => {
+    Alert.alert("Remove Routine", "Remove the published exam routine?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: async () => {
+          await AsyncStorage.removeItem("exam_routine");
+          setRoutine(null);
+        },
+      },
+    ]);
+  };
+
+  const formatDate = (iso) => {
+    if (!iso) return "";
+    return new Date(iso).toLocaleDateString("en-US", {
+      month: "short", day: "numeric", year: "numeric",
+    });
   };
 
   return (
@@ -80,62 +103,77 @@ export default function TeacherExamRoutineScreen() {
         </View>
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles.contentCard}>
-          <Text style={styles.label}>Description (optional)</Text>
-          <TextInput
-            style={styles.textArea}
-            placeholder="Add a note for students about the exam schedule..."
-            placeholderTextColor="#999"
-            value={description}
-            onChangeText={setDescription}
-            multiline
-            textAlignVertical="top"
-          />
+      {loading ? (
+        <View style={styles.centered}>
+          <ActivityIndicator size="large" color="#0C46C4" />
+        </View>
+      ) : (
+        <ScrollView style={styles.scrollContainer}>
 
-          <Text style={styles.label}>Upload Exam Routine File</Text>
-          <Text style={styles.hint}>Upload a PDF, image, or document of the exam schedule.</Text>
+          {/* Add Marks Card */}
+          <TouchableOpacity
+            style={styles.addMarksCard}
+            onPress={() => router.push("/teachers/add-marks")}
+          >
+            <View style={styles.addMarksLeft}>
+              <View style={styles.addMarksIconBox}>
+                <Ionicons name="create" size={26} color="#FFFFFF" />
+              </View>
+              <View>
+                <Text style={styles.addMarksTitle}>Add Marks</Text>
+                <Text style={styles.addMarksSubtitle}>Enter student exam scores</Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color="#FFFFFF" />
+          </TouchableOpacity>
 
-          <TouchableOpacity style={styles.uploadButton} onPress={handleUploadFile}>
-            <Ionicons name="attach" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
+          {/* Published Routine Card */}
+          <View style={styles.sectionTitle}>
+            <Text style={styles.sectionTitleText}>Published Exam Routine</Text>
+          </View>
+
+          {!routine ? (
+            <View style={styles.emptyCard}>
+              <Ionicons name="calendar-outline" size={52} color="#CCC" />
+              <Text style={styles.emptyTitle}>Not Published Yet</Text>
+              <Text style={styles.emptyText}>
+                Upload an exam routine file to share with students.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.fileCard}>
+              <View style={styles.fileRow}>
+                <Ionicons name="document-attach" size={36} color="#0C46C4" />
+                <View style={styles.fileInfo}>
+                  <Text style={styles.fileName} numberOfLines={2}>{routine.fileName}</Text>
+                  <Text style={styles.fileDate}>Published: {formatDate(routine.publishedAt)}</Text>
+                </View>
+              </View>
+              <TouchableOpacity style={styles.removeButton} onPress={handleRemove}>
+                <Ionicons name="trash-outline" size={16} color="#F44336" style={{ marginRight: 6 }} />
+                <Text style={styles.removeButtonText}>Remove</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* Upload Button */}
+          <TouchableOpacity
+            style={[styles.uploadButton, uploading && styles.uploadButtonDisabled]}
+            onPress={handleUpload}
+            disabled={uploading}
+          >
+            {uploading ? (
+              <ActivityIndicator color="#FFFFFF" style={{ marginRight: 8 }} />
+            ) : (
+              <Ionicons name="cloud-upload-outline" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
+            )}
             <Text style={styles.uploadButtonText}>
-              {file ? "Change File" : "Upload File"}
+              {uploading ? "Uploading..." : routine ? "Replace Routine" : "Upload Exam Routine"}
             </Text>
           </TouchableOpacity>
 
-          {file ? (
-            <View style={styles.fileContainer}>
-              <View style={styles.fileInfo}>
-                <Ionicons name="document-attach" size={20} color="#0C46C4" />
-                <Text style={styles.fileName} numberOfLines={2}>{file.name}</Text>
-              </View>
-              <TouchableOpacity onPress={() => setFile(null)}>
-                <Ionicons name="close-circle" size={22} color="#FF3B30" />
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View style={styles.noFileBox}>
-              <Ionicons name="calendar-outline" size={36} color="#CCC" />
-              <Text style={styles.noFileText}>No file uploaded yet</Text>
-            </View>
-          )}
-        </View>
-
-        <TouchableOpacity
-          style={[styles.publishButton, isPublishing && styles.publishButtonDisabled]}
-          onPress={handlePublish}
-          disabled={isPublishing}
-        >
-          {isPublishing ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.publishButtonText}>Publish Exam Routine</Text>
-          )}
-        </TouchableOpacity>
-      </ScrollView>
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
@@ -152,69 +190,86 @@ const styles = StyleSheet.create({
   },
   headerTitleContainer: { flexDirection: "row", alignItems: "center" },
   headerTitle: { fontSize: 18, fontWeight: "700", color: "#FFFFFF", letterSpacing: 1 },
-  scrollContent: { padding: 16, paddingBottom: 40 },
-  contentCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    padding: 24,
-    marginBottom: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  label: { fontSize: 14, color: "#333", fontWeight: "500", marginBottom: 8, marginTop: 16 },
-  hint: { fontSize: 12, color: "#999", marginBottom: 10, marginTop: -4 },
-  textArea: {
-    borderWidth: 1,
-    borderColor: "#D0D0D0",
-    borderRadius: 8,
-    padding: 12,
-    minHeight: 100,
-    fontSize: 14,
-    textAlignVertical: "top",
-  },
-  uploadButton: {
+  centered: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40 },
+  scrollContainer: { flex: 1, padding: 16 },
+
+  // Add Marks Card
+  addMarksCard: {
     backgroundColor: "#0C46C4",
-    borderRadius: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  uploadButtonText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600" },
-  fileContainer: {
+    borderRadius: 12,
+    padding: 18,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#F0F4FF",
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#C5D5FF",
+    marginBottom: 24,
+    elevation: 4,
+    shadowColor: "#0C46C4",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
   },
-  fileInfo: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1, marginRight: 8 },
-  fileName: { fontSize: 13, color: "#0C46C4", fontWeight: "500", flex: 1 },
-  noFileBox: {
+  addMarksLeft: { flexDirection: "row", alignItems: "center", gap: 14 },
+  addMarksIconBox: {
+    width: 46,
+    height: 46,
+    borderRadius: 10,
+    backgroundColor: "rgba(255,255,255,0.2)",
     alignItems: "center",
-    backgroundColor: "#F8F8F8",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#E0E0E0",
-    borderStyle: "dashed",
-    padding: 24,
-    gap: 8,
+    justifyContent: "center",
   },
-  noFileText: { fontSize: 13, color: "#CCC" },
-  publishButton: {
-    backgroundColor: "#0C46C4",
-    borderRadius: 8,
-    paddingVertical: 16,
+  addMarksTitle: { fontSize: 16, fontWeight: "700", color: "#FFFFFF" },
+  addMarksSubtitle: { fontSize: 12, color: "rgba(255,255,255,0.75)", marginTop: 2 },
+
+  // Section
+  sectionTitle: { marginBottom: 12 },
+  sectionTitleText: { fontSize: 15, fontWeight: "700", color: "#333" },
+
+  // Empty
+  emptyCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    padding: 40,
     alignItems: "center",
+    marginBottom: 16,
+    elevation: 2,
   },
-  publishButtonDisabled: { backgroundColor: "#90caf9" },
-  publishButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
+  emptyTitle: { fontSize: 16, fontWeight: "700", color: "#333", marginTop: 12, marginBottom: 6 },
+  emptyText: { fontSize: 13, color: "#999", textAlign: "center", lineHeight: 20 },
+
+  // File Card
+  fileCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    padding: 20,
+    marginBottom: 16,
+    elevation: 3,
+  },
+  fileRow: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 16 },
+  fileInfo: { flex: 1 },
+  fileName: { fontSize: 14, fontWeight: "600", color: "#333", marginBottom: 4 },
+  fileDate: { fontSize: 12, color: "#999" },
+  removeButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-end",
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#F44336",
+  },
+  removeButtonText: { fontSize: 13, color: "#F44336", fontWeight: "600" },
+
+  // Upload Button
+  uploadButton: {
+    backgroundColor: "#28C2A0",
+    borderRadius: 8,
+    paddingVertical: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 20,
+  },
+  uploadButtonDisabled: { backgroundColor: "#90caf9" },
+  uploadButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
 });

@@ -23,7 +23,7 @@ export default function SettingsScreen() {
   const isDark = theme.current === "dark";
 
   const [notifications, setNotifications] = useState(true);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  // const [soundEnabled, setSoundEnabled] = useState(true);
 
   const handleClearData = () => {
     Alert.alert(
@@ -141,13 +141,13 @@ export default function SettingsScreen() {
             onValueChange={setNotifications}
           />
           <View style={[styles.divider, { backgroundColor: dividerColor }]} />
-          <SettingRow
+          {/* <SettingRow
             icon="volume-high"
             label="Sound Effects"
             value={soundEnabled}
             onValueChange={setSoundEnabled}
             color="#00897B"
-          />
+          /> */}
         </View>
 
         {/* Account */}

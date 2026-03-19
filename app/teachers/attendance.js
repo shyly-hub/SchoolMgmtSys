@@ -5,13 +5,20 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Image, // ✅ Fixed: added Image import
+  Image,
+  Alert,
+  ActivityIndicator,
+  TextInput,
+  Modal,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function Attendance() {
+  const [isSaving, setIsSaving] = useState(false);
+  const [subject, setSubject] = useState("");
+  const [showSubjectModal, setShowSubjectModal] = useState(false);
   const [students, setStudents] = useState([
     { id: 1, name: "Ratanak", present: false, absent: false },
     { id: 2, name: "Reaksa", present: false, absent: false },
@@ -29,23 +36,15 @@ export default function Attendance() {
   ]);
 
   const togglePresent = (id) => {
-    setStudents(
-      students.map((student) =>
-        student.id === id
-          ? { ...student, present: !student.present, absent: false }
-          : student,
-      ),
-    );
+    setStudents(students.map((s) =>
+      s.id === id ? { ...s, present: !s.present, absent: false } : s
+    ));
   };
 
   const toggleAbsent = (id) => {
-    setStudents(
-      students.map((student) =>
-        student.id === id
-          ? { ...student, absent: !student.absent, present: false }
-          : student,
-      ),
-    );
+    setStudents(students.map((s) =>
+      s.id === id ? { ...s, absent: !s.absent, present: false } : s
+    ));
   };
 
   const getCurrentDate = () => {
@@ -56,31 +55,160 @@ export default function Attendance() {
     return `${day}/${month}/${year}`;
   };
 
-  const router = useRouter();
+  const handleSave = () => {
+    if (!subject.trim()) {
+      setShowSubjectModal(true);
+      return;
+    }
+    confirmSave();
+  };
+
+  const confirmSave = async () => {
+    const unmarked = students.filter((s) => !s.present && !s.absent);
+    if (unmarked.length > 0) {
+      Alert.alert(
+        "Unmarked Students",
+        `${unmarked.length} student(s) are not marked. Save anyway?`,
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Save", onPress: () => saveAttendance() },
+        ]
+      );
+    } else {
+      saveAttendance();
+    }
+  };
+
+  const saveAttendance = async () => {
+    setIsSaving(true);
+    try {
+      const today = new Date().toISOString();
+      const todayDate = new Date().toDateString();
+
+      const records = students
+        .filter((s) => s.present || s.absent)
+        .map((s) => ({
+          id: `${s.id}_${Date.now()}`,
+          name: s.name,
+          status: s.present ? "Present" : "Absent",
+          date: today,
+          subject: subject.trim(), // ✅ real subject saved
+        }));
+
+      const existing = await AsyncStorage.getItem("attendanceRecords");
+      const all = existing ? JSON.parse(existing) : [];
+
+      // Remove today's records for this subject to avoid duplicates
+      const filtered = all.filter(
+        (r) => !(new Date(r.date).toDateString() === todayDate && r.subject === subject.trim())
+      );
+
+      const updated = [...records, ...filtered];
+      await AsyncStorage.setItem("attendanceRecords", JSON.stringify(updated));
+
+      Alert.alert("Saved!", `Attendance for ${subject} saved successfully.`);
+
+      // Reset
+      setStudents(students.map((s) => ({ ...s, present: false, absent: false })));
+      setSubject("");
+    } catch (e) {
+      console.error(e);
+      Alert.alert("Error", "Failed to save attendance.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const presentCount = students.filter((s) => s.present).length;
+  const absentCount = students.filter((s) => s.absent).length;
 
   return (
     <SafeAreaView style={styles.container}>
+
+      {/* Subject Input Modal */}
+      <Modal visible={showSubjectModal} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalBox}>
+            <Text style={styles.modalTitle}>Enter Subject</Text>
+            <TextInput
+              style={styles.modalInput}
+              placeholder="e.g., Mathematics"
+              value={subject}
+              onChangeText={setSubject}
+              autoFocus
+            />
+            <View style={styles.modalButtons}>
+              <TouchableOpacity
+                style={styles.modalCancel}
+                onPress={() => setShowSubjectModal(false)}
+              >
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.modalConfirm}
+                onPress={() => {
+                  setShowSubjectModal(false);
+                  if (subject.trim()) confirmSave();
+                }}
+              >
+                <Text style={styles.modalConfirmText}>Continue</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerContent}>
           <Image
             source={require("../../assets/Attendance.png")}
-            style={styles.headerIcon} // ✅ Fixed: added headerIcon style below
+            style={styles.headerIcon}
             resizeMode="contain"
           />
           <Text style={styles.headerTitle}>ATTENDANCE</Text>
         </View>
       </View>
 
-      {/* Class and Date Info */}
+      {/* Class, Subject and Date */}
       <View style={styles.infoBar}>
         <Text style={styles.infoText}>Class: SD A5</Text>
         <Text style={styles.infoText}>Date: {getCurrentDate()}</Text>
       </View>
 
+      {/* Subject Input */}
+      <View style={styles.subjectBar}>
+        <Ionicons name="book-outline" size={16} color="#0C46C4" />
+        <TextInput
+          style={styles.subjectInput}
+          placeholder="Enter subject (e.g. Mathematics)"
+          placeholderTextColor="#999"
+          value={subject}
+          onChangeText={setSubject}
+        />
+      </View>
+
+      {/* Live Count */}
+      <View style={styles.countBar}>
+        <View style={styles.countItem}>
+          <Ionicons name="checkmark-circle" size={16} color="#4CAF50" />
+          <Text style={styles.countText}>{presentCount} Present</Text>
+        </View>
+        <View style={styles.countItem}>
+          <Ionicons name="close-circle" size={16} color="#FF5252" />
+          <Text style={styles.countText}>{absentCount} Absent</Text>
+        </View>
+        <View style={styles.countItem}>
+          <Ionicons name="ellipse-outline" size={16} color="#999" />
+          <Text style={styles.countText}>
+            {students.length - presentCount - absentCount} Unmarked
+          </Text>
+        </View>
+      </View>
+
       {/* Table Header */}
       <View style={styles.tableHeader}>
-        <Text style={styles.tableHeaderText}>Student Name</Text>
+        <Text style={[styles.tableHeaderText, { flex: 2 }]}>Student Name</Text>
         <Text style={styles.tableHeaderText}>Present</Text>
         <Text style={styles.tableHeaderText}>Absent</Text>
       </View>
@@ -91,89 +219,94 @@ export default function Attendance() {
           <View key={student.id} style={styles.studentRow}>
             <Text style={styles.studentName}>{student.name}</Text>
 
-            {/* Present Checkbox */}
             <TouchableOpacity
               style={styles.checkboxContainer}
               onPress={() => togglePresent(student.id)}
             >
-              <View
-                style={[
-                  styles.checkbox,
-                  student.present && styles.checkboxChecked,
-                ]}
-              >
-                {student.present && (
-                  <Ionicons name="checkmark" size={16} color="#0D47A1" />
-                )}
+              <View style={[styles.checkbox, student.present && styles.checkboxPresent]}>
+                {student.present && <Ionicons name="checkmark" size={16} color="#FFFFFF" />}
               </View>
             </TouchableOpacity>
 
-            {/* Absent Checkbox */}
             <TouchableOpacity
               style={styles.checkboxContainer}
               onPress={() => toggleAbsent(student.id)}
             >
-              <View
-                style={[
-                  styles.checkbox,
-                  student.absent && styles.checkboxChecked,
-                ]}
-              >
-                {student.absent && (
-                  <Ionicons name="checkmark" size={16} color="#0D47A1" />
-                )}
+              <View style={[styles.checkbox, student.absent && styles.checkboxAbsent]}>
+                {student.absent && <Ionicons name="checkmark" size={16} color="#FFFFFF" />}
               </View>
             </TouchableOpacity>
           </View>
         ))}
       </ScrollView>
+
+      {/* Save Button */}
+      <View style={styles.saveContainer}>
+        <TouchableOpacity
+          style={[styles.saveButton, isSaving && styles.saveButtonDisabled]}
+          onPress={handleSave}
+          disabled={isSaving}
+        >
+          {isSaving ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.saveButtonText}>Save Attendance</Text>
+          )}
+        </TouchableOpacity>
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F5F5F5",
-  },
+  container: { flex: 1, backgroundColor: "#F5F5F5" },
   header: {
     backgroundColor: "#1f45bd",
     padding: 15,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center", // centers the title block
+    justifyContent: "center",
   },
-  headerContent: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  headerIcon: {
-    width: 26,
-    height: 26,
-    tintColor: "#FFFFFF", // ✅ Fixed: added headerIcon style, makes icon white
-    marginRight: 8,
-  },
-  headerTitle: {
-    color: "#FFFFFF",
-    fontSize: 18,
-    fontWeight: "bold",
-    letterSpacing: 2,
-  },
+  headerContent: { flexDirection: "row", alignItems: "center" },
+  headerIcon: { width: 26, height: 26, tintColor: "#FFFFFF", marginRight: 8 },
+  headerTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "bold", letterSpacing: 2 },
   infoBar: {
     backgroundColor: "#5373cc",
     padding: 12,
     flexDirection: "row",
     justifyContent: "space-between",
   },
-  infoText: {
-    color: "#FFFFFF",
-    fontSize: 14,
+  infoText: { color: "#FFFFFF", fontSize: 14 },
+  subjectBar: {
+    backgroundColor: "#FFFFFF",
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E0E0E0",
+    gap: 8,
   },
+  subjectInput: {
+    flex: 1,
+    fontSize: 14,
+    color: "#333",
+    paddingVertical: 4,
+  },
+  countBar: {
+    backgroundColor: "#FFFFFF",
+    flexDirection: "row",
+    justifyContent: "space-around",
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F0F0F0",
+  },
+  countItem: { flexDirection: "row", alignItems: "center", gap: 4 },
+  countText: { fontSize: 13, color: "#555", fontWeight: "500" },
   tableHeader: {
     backgroundColor: "#5373cc",
-    padding: 3,
+    padding: 10,
     flexDirection: "row",
-    justifyContent: "space-between",
   },
   tableHeaderText: {
     color: "#FFFFFF",
@@ -182,29 +315,20 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: "center",
   },
-  scrollView: {
-    flex: 1,
-  },
+  scrollView: { flex: 1 },
   studentRow: {
     backgroundColor: "#FFFFFF",
-    padding: 15,
+    padding: 14,
     flexDirection: "row",
     alignItems: "center",
     borderBottomWidth: 1,
     borderBottomColor: "#E0E0E0",
   },
-  studentName: {
-    flex: 1,
-    fontSize: 14,
-    color: "#333",
-  },
-  checkboxContainer: {
-    flex: 1,
-    alignItems: "center",
-  },
+  studentName: { flex: 2, fontSize: 14, color: "#333" },
+  checkboxContainer: { flex: 1, alignItems: "center" },
   checkbox: {
-    width: 24,
-    height: 24,
+    width: 26,
+    height: 26,
     borderWidth: 2,
     borderColor: "#757575",
     borderRadius: 4,
@@ -212,8 +336,60 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "#FFF",
   },
-  checkboxChecked: {
-    backgroundColor: "#E3F2FD",
-    borderColor: "#0D47A1",
+  checkboxPresent: { backgroundColor: "#4CAF50", borderColor: "#4CAF50" },
+  checkboxAbsent: { backgroundColor: "#FF5252", borderColor: "#FF5252" },
+  saveContainer: {
+    padding: 16,
+    backgroundColor: "#FFFFFF",
+    borderTopWidth: 1,
+    borderTopColor: "#E0E0E0",
   },
+  saveButton: {
+    backgroundColor: "#1f45bd",
+    paddingVertical: 14,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  saveButtonDisabled: { backgroundColor: "#90caf9" },
+  saveButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
+  // Modal
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalBox: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    padding: 24,
+    width: "80%",
+  },
+  modalTitle: { fontSize: 16, fontWeight: "700", color: "#333", marginBottom: 16 },
+  modalInput: {
+    borderWidth: 1,
+    borderColor: "#D0D0D0",
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 14,
+    marginBottom: 16,
+  },
+  modalButtons: { flexDirection: "row", gap: 12 },
+  modalCancel: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: "#D0D0D0",
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  modalCancelText: { color: "#666", fontWeight: "600" },
+  modalConfirm: {
+    flex: 1,
+    backgroundColor: "#0C46C4",
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  modalConfirmText: { color: "#FFFFFF", fontWeight: "600" },
 });
