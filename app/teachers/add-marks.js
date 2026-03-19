@@ -10,10 +10,10 @@ import {
   ActivityIndicator,
   TextInput,
 } from "react-native";
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Stack } from "expo-router";
+import { Stack, useFocusEffect } from "expo-router";
 
 const STUDENTS = [
   { id: 1,  name: "Ratanak" },
@@ -36,6 +36,35 @@ export default function AddMarksScreen() {
     STUDENTS.reduce((acc, s) => ({ ...acc, [s.id]: "" }), {})
   );
   const [isSaving, setIsSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  // ✅ Load saved marks every time screen is focused
+  useFocusEffect(
+    useCallback(() => {
+      loadMarks();
+    }, [])
+  );
+
+  const loadMarks = async () => {
+    try {
+      const stored = await AsyncStorage.getItem("marksRecords");
+      if (stored) {
+        const records = JSON.parse(stored);
+
+        // Find the most recent record for each student
+        const restored = STUDENTS.reduce((acc, s) => {
+          const record = records.find((r) => r.name === s.name);
+          return { ...acc, [s.id]: record ? record.marks === "—" ? "" : record.marks : "" };
+        }, {});
+
+        setMarks(restored);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const getCurrentDate = () => {
     const today = new Date();
@@ -75,9 +104,9 @@ export default function AddMarksScreen() {
       const existing = await AsyncStorage.getItem("marksRecords");
       const all = existing ? JSON.parse(existing) : [];
 
-      const todayDate = new Date().toDateString();
-      const filtered  = all.filter(
-        (r) => new Date(r.date).toDateString() !== todayDate
+      // Remove old records for same students to avoid duplicates
+      const filtered = all.filter(
+        (r) => !STUDENTS.find((s) => s.name === r.name)
       );
 
       await AsyncStorage.setItem(
@@ -85,7 +114,6 @@ export default function AddMarksScreen() {
         JSON.stringify([...records, ...filtered])
       );
 
-      // ✅ Do NOT reset marks — keep them visible in the boxes
       Alert.alert("Saved!", "Marks have been recorded successfully.");
     } catch (e) {
       console.error(e);
@@ -97,9 +125,25 @@ export default function AddMarksScreen() {
 
   const filledCount = STUDENTS.filter((s) => marks[s.id].trim() !== "").length;
 
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={styles.header}>
+          <View style={styles.headerContent}>
+            <Ionicons name="create" size={22} color="#FFFFFF" style={{ marginRight: 8 }} />
+            <Text style={styles.headerTitle}>ADD MARKS</Text>
+          </View>
+        </View>
+        <View style={styles.centered}>
+          <ActivityIndicator size="large" color="#1f45bd" />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container}>
-      {/* ✅ Hide the default back arrow and route title */}
       <Stack.Screen options={{ headerShown: false }} />
       <StatusBar barStyle="light-content" backgroundColor="#1f45bd" />
 
@@ -196,6 +240,7 @@ export default function AddMarksScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F5F5F5" },
+  centered: { flex: 1, alignItems: "center", justifyContent: "center" },
   header: {
     backgroundColor: "#1f45bd",
     padding: 15,

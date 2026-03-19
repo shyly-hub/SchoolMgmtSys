@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -14,26 +14,70 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useFocusEffect } from "expo-router";
 
 export default function Attendance() {
   const [isSaving, setIsSaving] = useState(false);
   const [subject, setSubject] = useState("");
   const [showSubjectModal, setShowSubjectModal] = useState(false);
   const [students, setStudents] = useState([
-    { id: 1, name: "Ratanak", present: false, absent: false },
-    { id: 2, name: "Reaksa", present: false, absent: false },
-    { id: 3, name: "Vuth", present: false, absent: false },
-    { id: 4, name: "Mony", present: false, absent: false },
-    { id: 5, name: "Theang", present: false, absent: false },
-    { id: 6, name: "Neath", present: false, absent: false },
-    { id: 7, name: "Lyza", present: false, absent: false },
-    { id: 8, name: "Nita", present: false, absent: false },
-    { id: 9, name: "Lyheng", present: false, absent: false },
+    { id: 1,  name: "Ratanak", present: false, absent: false },
+    { id: 2,  name: "Reaksa",  present: false, absent: false },
+    { id: 3,  name: "Vuth",    present: false, absent: false },
+    { id: 4,  name: "Mony",    present: false, absent: false },
+    { id: 5,  name: "Theang",  present: false, absent: false },
+    { id: 6,  name: "Neath",   present: false, absent: false },
+    { id: 7,  name: "Lyza",    present: false, absent: false },
+    { id: 8,  name: "Nita",    present: false, absent: false },
+    { id: 9,  name: "Lyheng",  present: false, absent: false },
     { id: 10, name: "Phanith", present: false, absent: false },
-    { id: 11, name: "Kimhak", present: false, absent: false },
+    { id: 11, name: "Kimhak",  present: false, absent: false },
     { id: 12, name: "Kimlong", present: false, absent: false },
-    { id: 13, name: "Visith", present: false, absent: false },
+    { id: 13, name: "Visith",  present: false, absent: false },
   ]);
+
+  // ✅ Load previously saved attendance on screen focus
+  useFocusEffect(
+    useCallback(() => {
+      loadSavedAttendance();
+    }, [])
+  );
+
+  const loadSavedAttendance = async () => {
+    try {
+      const stored = await AsyncStorage.getItem("attendanceRecords");
+      if (!stored) return;
+      const records = JSON.parse(stored);
+
+      // Get today's records
+      const todayDate = new Date().toDateString();
+      const todayRecords = records.filter(
+        (r) => new Date(r.date).toDateString() === todayDate
+      );
+
+      if (todayRecords.length === 0) return;
+
+      // Restore subject from today's first record
+      if (todayRecords[0]?.subject) {
+        setSubject(todayRecords[0].subject);
+      }
+
+      // Restore present/absent checkboxes
+      setStudents((prev) =>
+        prev.map((s) => {
+          const record = todayRecords.find((r) => r.name === s.name);
+          if (!record) return s;
+          return {
+            ...s,
+            present: record.status === "Present",
+            absent: record.status === "Absent",
+          };
+        })
+      );
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
   const togglePresent = (id) => {
     setStudents(students.map((s) =>
@@ -49,9 +93,9 @@ export default function Attendance() {
 
   const getCurrentDate = () => {
     const today = new Date();
-    const day = String(today.getDate()).padStart(2, "0");
+    const day   = String(today.getDate()).padStart(2, "0");
     const month = String(today.getMonth() + 1).padStart(2, "0");
-    const year = String(today.getFullYear()).slice(-2);
+    const year  = String(today.getFullYear()).slice(-2);
     return `${day}/${month}/${year}`;
   };
 
@@ -88,11 +132,11 @@ export default function Attendance() {
       const records = students
         .filter((s) => s.present || s.absent)
         .map((s) => ({
-          id: `${s.id}_${Date.now()}`,
-          name: s.name,
-          status: s.present ? "Present" : "Absent",
-          date: today,
-          subject: subject.trim(), // ✅ real subject saved
+          id:      `${s.id}_${Date.now()}`,
+          name:    s.name,
+          status:  s.present ? "Present" : "Absent",
+          date:    today,
+          subject: subject.trim(),
         }));
 
       const existing = await AsyncStorage.getItem("attendanceRecords");
@@ -103,14 +147,13 @@ export default function Attendance() {
         (r) => !(new Date(r.date).toDateString() === todayDate && r.subject === subject.trim())
       );
 
-      const updated = [...records, ...filtered];
-      await AsyncStorage.setItem("attendanceRecords", JSON.stringify(updated));
+      await AsyncStorage.setItem(
+        "attendanceRecords",
+        JSON.stringify([...records, ...filtered])
+      );
 
+      // ✅ Do NOT reset — keep checkboxes and subject visible after save
       Alert.alert("Saved!", `Attendance for ${subject} saved successfully.`);
-
-      // Reset
-      setStudents(students.map((s) => ({ ...s, present: false, absent: false })));
-      setSubject("");
     } catch (e) {
       console.error(e);
       Alert.alert("Error", "Failed to save attendance.");
@@ -120,7 +163,7 @@ export default function Attendance() {
   };
 
   const presentCount = students.filter((s) => s.present).length;
-  const absentCount = students.filter((s) => s.absent).length;
+  const absentCount  = students.filter((s) => s.absent).length;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -170,7 +213,7 @@ export default function Attendance() {
         </View>
       </View>
 
-      {/* Class, Subject and Date */}
+      {/* Info Bar */}
       <View style={styles.infoBar}>
         <Text style={styles.infoText}>Class: SD A5</Text>
         <Text style={styles.infoText}>Date: {getCurrentDate()}</Text>
@@ -287,12 +330,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "#E0E0E0",
     gap: 8,
   },
-  subjectInput: {
-    flex: 1,
-    fontSize: 14,
-    color: "#333",
-    paddingVertical: 4,
-  },
+  subjectInput: { flex: 1, fontSize: 14, color: "#333", paddingVertical: 4 },
   countBar: {
     backgroundColor: "#FFFFFF",
     flexDirection: "row",
@@ -327,17 +365,14 @@ const styles = StyleSheet.create({
   studentName: { flex: 2, fontSize: 14, color: "#333" },
   checkboxContainer: { flex: 1, alignItems: "center" },
   checkbox: {
-    width: 26,
-    height: 26,
-    borderWidth: 2,
-    borderColor: "#757575",
+    width: 26, height: 26,
+    borderWidth: 2, borderColor: "#757575",
     borderRadius: 4,
-    alignItems: "center",
-    justifyContent: "center",
+    alignItems: "center", justifyContent: "center",
     backgroundColor: "#FFF",
   },
   checkboxPresent: { backgroundColor: "#4CAF50", borderColor: "#4CAF50" },
-  checkboxAbsent: { backgroundColor: "#FF5252", borderColor: "#FF5252" },
+  checkboxAbsent:  { backgroundColor: "#FF5252", borderColor: "#FF5252" },
   saveContainer: {
     padding: 16,
     backgroundColor: "#FFFFFF",
@@ -352,44 +387,28 @@ const styles = StyleSheet.create({
   },
   saveButtonDisabled: { backgroundColor: "#90caf9" },
   saveButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
-  // Modal
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.5)",
     alignItems: "center",
     justifyContent: "center",
   },
-  modalBox: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    padding: 24,
-    width: "80%",
-  },
+  modalBox: { backgroundColor: "#FFFFFF", borderRadius: 12, padding: 24, width: "80%" },
   modalTitle: { fontSize: 16, fontWeight: "700", color: "#333", marginBottom: 16 },
   modalInput: {
-    borderWidth: 1,
-    borderColor: "#D0D0D0",
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 14,
-    marginBottom: 16,
+    borderWidth: 1, borderColor: "#D0D0D0",
+    borderRadius: 8, padding: 12,
+    fontSize: 14, marginBottom: 16,
   },
   modalButtons: { flexDirection: "row", gap: 12 },
   modalCancel: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: "#D0D0D0",
-    borderRadius: 8,
-    paddingVertical: 10,
-    alignItems: "center",
+    flex: 1, borderWidth: 1, borderColor: "#D0D0D0",
+    borderRadius: 8, paddingVertical: 10, alignItems: "center",
   },
   modalCancelText: { color: "#666", fontWeight: "600" },
   modalConfirm: {
-    flex: 1,
-    backgroundColor: "#0C46C4",
-    borderRadius: 8,
-    paddingVertical: 10,
-    alignItems: "center",
+    flex: 1, backgroundColor: "#0C46C4",
+    borderRadius: 8, paddingVertical: 10, alignItems: "center",
   },
   modalConfirmText: { color: "#FFFFFF", fontWeight: "600" },
 });
