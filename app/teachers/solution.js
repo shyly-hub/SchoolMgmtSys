@@ -18,7 +18,8 @@ import { useRouter } from "expo-router";
 import * as DocumentPicker from 'expo-document-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const SolutionsForm = () => {
+const TeacherSolutionsForm = () => {
+  const [questionTitle, setQuestionTitle] = useState('Question #1');
   const [details, setDetails] = useState('');
   const [uploadedFile, setUploadedFile] = useState(null);
   const [isSending, setIsSending] = useState(false);
@@ -30,7 +31,6 @@ const SolutionsForm = () => {
         type: '*/*',
         copyToCacheDirectory: true,
       });
-
       if (!result.canceled) {
         const file = result.assets[0];
         setUploadedFile(file);
@@ -38,13 +38,12 @@ const SolutionsForm = () => {
       }
     } catch (error) {
       Alert.alert('Error', 'Failed to pick a file.');
-      console.error(error);
     }
   };
 
   const handleSend = async () => {
-    if (!details.trim()) {
-      Alert.alert('Validation', 'Please enter details before sending.');
+    if (!details.trim() && !uploadedFile) {
+      Alert.alert('Validation', 'Please enter details or upload a file.');
       return;
     }
 
@@ -52,29 +51,32 @@ const SolutionsForm = () => {
     Keyboard.dismiss();
 
     try {
-      const newSubmission = {
+      // Publish solution so students can see it
+      const solution = {
         id: Date.now().toString(),
+        questionTitle: questionTitle.trim(),
         details: details.trim(),
         fileName: uploadedFile?.name || null,
         fileUri: uploadedFile?.uri || null,
-        submittedAt: new Date().toISOString(),
+        mimeType: uploadedFile?.mimeType || null,
+        publishedAt: new Date().toISOString(),
       };
 
-      const existing = await AsyncStorage.getItem('solutions');
-      const allSubmissions = existing ? JSON.parse(existing) : [];
-      allSubmissions.push(newSubmission);
-      await AsyncStorage.setItem('solutions', JSON.stringify(allSubmissions));
+      // Load existing solutions and add new one
+      const existing = await AsyncStorage.getItem('published_solutions');
+      const all = existing ? JSON.parse(existing) : [];
+      all.unshift(solution); // newest first
+      await AsyncStorage.setItem('published_solutions', JSON.stringify(all));
 
-      Alert.alert('Success', 'Your solution has been saved!', [
+      Alert.alert('Published!', 'Solution is now visible to students.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
 
       setDetails('');
       setUploadedFile(null);
-
     } catch (error) {
       console.error('Save error:', error);
-      Alert.alert('Error', 'Failed to save. Please try again.');
+      Alert.alert('Error', 'Failed to publish. Please try again.');
     } finally {
       setIsSending(false);
     }
@@ -96,33 +98,51 @@ const SolutionsForm = () => {
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={0}
       >
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.questionTitle}>Question #1</Text>
+          {/* Question title input */}
+          <Text style={styles.label}>Question Title</Text>
+          <TextInput
+            style={styles.titleInput}
+            value={questionTitle}
+            onChangeText={setQuestionTitle}
+            placeholder="e.g., Question #1"
+          />
 
-          <Text style={styles.label}>Enter Details</Text>
-
+          <Text style={styles.label}>Answer / Solution Details</Text>
           <TextInput
             style={styles.textInput}
             value={details}
             onChangeText={setDetails}
             multiline
-            placeholder=""
+            placeholder="Type the solution here..."
             textAlignVertical="top"
             blurOnSubmit={true}
             onSubmitEditing={Keyboard.dismiss}
           />
 
+          {/* Upload answer file */}
+          <Text style={styles.label}>Attach Answer File (PDF, image, etc.)</Text>
           <TouchableOpacity style={styles.uploadButton} onPress={handleUploadFile}>
-            <Text style={styles.uploadButtonText}>Upload File</Text>
+            <Text style={styles.uploadButtonText}>
+              {uploadedFile ? 'Change File' : 'Upload File'}
+            </Text>
           </TouchableOpacity>
 
-          {uploadedFile && (
-            <Text style={styles.fileName}>📎 {uploadedFile.name}</Text>
+          {uploadedFile ? (
+            <View style={styles.fileContainer}>
+              <Text style={styles.fileName}>📎 {uploadedFile.name}</Text>
+              <TouchableOpacity onPress={() => setUploadedFile(null)}>
+                <Text style={styles.removeFile}>✕</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.noFileBox}>
+              <Text style={styles.noFileText}>No file attached yet</Text>
+            </View>
           )}
 
           <TouchableOpacity
@@ -133,22 +153,18 @@ const SolutionsForm = () => {
             {isSending ? (
               <ActivityIndicator color="#ffffff" />
             ) : (
-              <Text style={styles.sendButtonText}>Send</Text>
+              <Text style={styles.sendButtonText}>Publish Solution</Text>
             )}
           </TouchableOpacity>
 
         </ScrollView>
       </KeyboardAvoidingView>
-
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-  },
+  container: { flex: 1, backgroundColor: '#ffffff' },
   header: {
     backgroundColor: '#0d47a1',
     flexDirection: 'row',
@@ -157,41 +173,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     gap: 12,
   },
-  headerIcon: {
-    width: 26,
-    height: 26,
-    tintColor: '#ffffff',
-  },
-  headerText: {
-    color: '#ffffff',
-    fontSize: 24,
-    fontWeight: '600',
-    letterSpacing: 1,
-  },
-  scrollContent: {
-    padding: 20,
-    paddingBottom: 40,
-  },
-  questionTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#000000',
-    marginBottom: 16,
-  },
-  label: {
-    fontSize: 14,
-    color: '#666666',
-    marginBottom: 8,
-  },
-  textInput: {
-    height: 200,
+  headerIcon: { width: 26, height: 26, tintColor: '#ffffff' },
+  headerText: { color: '#ffffff', fontSize: 24, fontWeight: '600', letterSpacing: 1 },
+  scrollContent: { padding: 20, paddingBottom: 40 },
+  label: { fontSize: 14, color: '#666666', marginBottom: 8, marginTop: 16, fontWeight: '500' },
+  titleInput: {
     borderWidth: 1,
     borderColor: '#90caf9',
     borderRadius: 4,
     padding: 12,
     fontSize: 15,
     backgroundColor: '#ffffff',
-    marginBottom: 16,
+  },
+  textInput: {
+    height: 160,
+    borderWidth: 1,
+    borderColor: '#90caf9',
+    borderRadius: 4,
+    padding: 12,
+    fontSize: 15,
+    backgroundColor: '#ffffff',
     textAlignVertical: 'top',
   },
   uploadButton: {
@@ -200,17 +201,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     borderRadius: 4,
     alignSelf: 'flex-start',
+    marginBottom: 12,
   },
-  uploadButtonText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '600',
+  uploadButtonText: { color: '#ffffff', fontSize: 15, fontWeight: '600' },
+  fileContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F0F4FF',
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#C5D5FF',
+    marginBottom: 8,
   },
-  fileName: {
-    marginTop: 10,
-    fontSize: 13,
-    color: '#1976d2',
+  fileName: { fontSize: 13, color: '#1976d2', flex: 1 },
+  removeFile: { color: '#FF3B30', fontSize: 16, fontWeight: '700', paddingHorizontal: 8 },
+  noFileBox: {
+    alignItems: 'center',
+    backgroundColor: '#F8F8F8',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    borderStyle: 'dashed',
+    padding: 16,
+    marginBottom: 8,
   },
+  noFileText: { fontSize: 13, color: '#CCC' },
   sendButton: {
     backgroundColor: '#1565c0',
     paddingVertical: 16,
@@ -218,14 +235,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 32,
   },
-  sendButtonDisabled: {
-    backgroundColor: '#90caf9',
-  },
-  sendButtonText: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: '600',
-  },
+  sendButtonDisabled: { backgroundColor: '#90caf9' },
+  sendButtonText: { color: '#ffffff', fontSize: 18, fontWeight: '600' },
 });
 
-export default SolutionsForm;
+export default TeacherSolutionsForm;

@@ -8,10 +8,11 @@ import {
   ScrollView,
   Alert,
 } from "react-native";
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 import { useRouter, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useTheme } from "../../themes/use-theme";
 
 const DEFAULT_QUESTIONS = [
   {
@@ -38,8 +39,9 @@ export default function QuizScreen() {
   const router = useRouter();
   const [questions, setQuestions] = useState([]);
   const [selectedIds, setSelectedIds] = useState([]);
+  const theme = useTheme();
+  const isDark = theme.current === "dark";
 
-  // Reload questions every time this screen comes into focus
   useFocusEffect(
     useCallback(() => {
       loadQuestions();
@@ -71,34 +73,25 @@ export default function QuizScreen() {
       Alert.alert("No question selected", "Long-press a question to select it first.");
       return;
     }
-    Alert.alert(
-      "Remove Questions",
-      `Remove ${selectedIds.length} selected question(s)?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Remove",
-          style: "destructive",
-          onPress: async () => {
-            const updated = questions.filter((q) => !selectedIds.includes(q.id));
-            await AsyncStorage.setItem("quizQuestions", JSON.stringify(updated));
-            setQuestions(updated);
-            setSelectedIds([]);
-          },
+    Alert.alert("Remove Questions", `Remove ${selectedIds.length} question(s)?`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: async () => {
+          const updated = questions.filter((q) => !selectedIds.includes(q.id));
+          await AsyncStorage.setItem("quizQuestions", JSON.stringify(updated));
+          setQuestions(updated);
+          setSelectedIds([]);
         },
-      ]
-    );
-  };
-
-  const handleAddQuestion = () => {
-    router.push("/students/ask-question");
+      },
+    ]);
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: isDark ? "#121212" : "#F5F5F5" }]}>
       <StatusBar barStyle="light-content" backgroundColor="#0C46C4" />
 
-      {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTitleContainer}>
           <Ionicons name="document-text" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
@@ -110,30 +103,33 @@ export default function QuizScreen() {
         {questions.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Ionicons name="help-circle-outline" size={64} color="#CCC" />
-            <Text style={styles.emptyText}>No questions yet</Text>
-            <Text style={styles.emptySubText}>Tap "Add Question" to create one</Text>
+            <Text style={[styles.emptyText, { color: isDark ? "#AAA" : "#666" }]}>No questions yet</Text>
+            <Text style={[styles.emptySubText, { color: isDark ? "#777" : "#999" }]}>Tap "Add Question" to create one</Text>
           </View>
         ) : (
-          questions.map((question, index) => {
+          questions.map((question) => {
             const isSelected = selectedIds.includes(question.id);
             return (
               <TouchableOpacity
                 key={question.id}
-                style={[styles.questionCard, isSelected && styles.questionCardSelected]}
+                style={[
+                  styles.questionCard,
+                  isSelected && styles.questionCardSelected,
+                  { backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF" },
+                ]}
                 onLongPress={() => toggleSelect(question.id)}
                 activeOpacity={0.9}
               >
-                {/* Blue header bar */}
                 <View style={styles.questionHeader}>
                   <Text style={styles.questionTitle}>Question</Text>
                   {isSelected && (
                     <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
                   )}
                 </View>
-
-                {/* Question body */}
                 <View style={styles.questionBody}>
-                  <Text style={styles.questionText}>{question.text}</Text>
+                  <Text style={[styles.questionText, { color: isDark ? "#CCC" : "#555" }]}>
+                    {question.text}
+                  </Text>
                   <TouchableOpacity
                     style={styles.viewButton}
                     onPress={() =>
@@ -150,7 +146,6 @@ export default function QuizScreen() {
             );
           })
         )}
-
         {selectedIds.length > 0 && (
           <Text style={styles.selectionHint}>
             {selectedIds.length} selected — tap "Remove Question" to delete
@@ -158,12 +153,23 @@ export default function QuizScreen() {
         )}
       </ScrollView>
 
-      {/* Bottom Buttons */}
-      <View style={styles.bottomContainer}>
-        <TouchableOpacity style={styles.removeButton} onPress={handleRemove}>
-          <Text style={styles.removeButtonText}>Remove Question</Text>
+      {/* Start Quiz Button */}
+      <TouchableOpacity
+        style={styles.startQuizButton}
+        onPress={() => router.push("/students/quiz-start")}
+      >
+        <Ionicons name="play-circle" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
+        <Text style={styles.startQuizButtonText}>Start Quiz</Text>
+      </TouchableOpacity>
+
+      <View style={[styles.bottomContainer, { backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF", borderTopColor: isDark ? "#333" : "#E0E0E0" }]}>
+        <TouchableOpacity style={[styles.removeButton, { backgroundColor: isDark ? "#2A2A2A" : "#F5F5F5", borderColor: isDark ? "#444" : "#D0D0D0" }]} onPress={handleRemove}>
+          <Text style={[styles.removeButtonText, { color: isDark ? "#AAA" : "#666" }]}>Remove Question</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.addButton} onPress={handleAddQuestion}>
+        <TouchableOpacity
+          style={styles.addButton}
+          onPress={() => router.push("/students/ask-question")}
+        >
           <Text style={styles.addButtonText}>Add Question</Text>
         </TouchableOpacity>
       </View>
@@ -172,7 +178,7 @@ export default function QuizScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F5F5F5" },
+  container: { flex: 1 },
   header: {
     backgroundColor: "#0C46C4",
     flexDirection: "row",
@@ -185,10 +191,9 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 18, fontWeight: "700", color: "#FFFFFF", letterSpacing: 1 },
   scrollContainer: { flex: 1, padding: 16 },
   emptyContainer: { alignItems: "center", justifyContent: "center", paddingTop: 80 },
-  emptyText: { fontSize: 18, fontWeight: "600", color: "#666", marginTop: 16 },
-  emptySubText: { fontSize: 14, color: "#999", marginTop: 8 },
+  emptyText: { fontSize: 18, fontWeight: "600", marginTop: 16 },
+  emptySubText: { fontSize: 14, marginTop: 8 },
   questionCard: {
-    backgroundColor: "#FFFFFF",
     borderRadius: 12,
     marginBottom: 16,
     overflow: "hidden",
@@ -210,29 +215,36 @@ const styles = StyleSheet.create({
   },
   questionTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
   questionBody: { padding: 16 },
-  questionText: { fontSize: 14, color: "#555", lineHeight: 22, marginBottom: 12 },
+  questionText: { fontSize: 14, lineHeight: 22, marginBottom: 12 },
   viewButton: { alignSelf: "flex-end", paddingVertical: 6, paddingHorizontal: 16 },
   viewButtonText: { color: "#0C46C4", fontSize: 14, fontWeight: "700" },
   selectionHint: { textAlign: "center", color: "#0C46C4", fontSize: 13, marginBottom: 16 },
+  startQuizButton: {
+    flexDirection: "row",
+    backgroundColor: "#28C2A0",
+    marginHorizontal: 16,
+    marginBottom: 8,
+    borderRadius: 8,
+    paddingVertical: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  startQuizButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
   bottomContainer: {
     flexDirection: "row",
     paddingHorizontal: 16,
     paddingVertical: 16,
-    backgroundColor: "#FFFFFF",
     borderTopWidth: 1,
-    borderTopColor: "#E0E0E0",
     gap: 12,
   },
   removeButton: {
     flex: 1,
-    backgroundColor: "#F5F5F5",
     borderRadius: 8,
     paddingVertical: 13,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#D0D0D0",
   },
-  removeButtonText: { color: "#666", fontSize: 14, fontWeight: "600" },
+  removeButtonText: { fontSize: 14, fontWeight: "600" },
   addButton: {
     flex: 1,
     backgroundColor: "#0C46C4",

@@ -7,16 +7,81 @@ import {
   TouchableOpacity,
   ScrollView,
   Alert,
+  ActivityIndicator,
 } from "react-native";
-import React from "react";
+import React, { useState, useCallback } from "react";
 import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Sharing from "expo-sharing";
+import * as FileSystem from "expo-file-system";
+import { useTheme } from "../../themes/use-theme";
 
-export default function ExamRoutineScreen() {
+export default function StudentExamRoutineScreen() {
+  const [routine, setRoutine] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [downloading, setDownloading] = useState(false);
+
+  const theme = useTheme();
+  const isDark = theme.current === "dark";
+
+  useFocusEffect(
+    useCallback(() => {
+      loadRoutine();
+    }, [])
+  );
+
+  const loadRoutine = async () => {
+    try {
+      const stored = await AsyncStorage.getItem("exam_routine");
+      setRoutine(stored ? JSON.parse(stored) : null);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDownload = async () => {
+    if (!routine?.fileUri) return;
+    setDownloading(true);
+    try {
+      const isAvailable = await Sharing.isAvailableAsync();
+      if (!isAvailable) {
+        Alert.alert("Not supported", "Sharing is not available on this device.");
+        return;
+      }
+      let localUri = routine.fileUri;
+      if (routine.fileUri.startsWith("http")) {
+        const downloaded = await FileSystem.downloadAsync(
+          routine.fileUri,
+          FileSystem.documentDirectory + routine.fileName
+        );
+        localUri = downloaded.uri;
+      }
+      await Sharing.shareAsync(localUri, {
+        mimeType: routine.mimeType || "application/octet-stream",
+        dialogTitle: "Open Exam Routine",
+        UTI: routine.mimeType || "public.data",
+      });
+    } catch (e) {
+      Alert.alert("Error", "Failed to open the file.");
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const formatDate = (iso) => {
+    if (!iso) return "";
+    return new Date(iso).toLocaleDateString("en-US", {
+      month: "short", day: "numeric", year: "numeric",
+    });
+  };
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: isDark ? "#121212" : "#F5F5F5" }]}>
       <StatusBar barStyle="light-content" backgroundColor="#0C46C4" />
 
-      {/* Header - no menu icon */}
       <View style={styles.header}>
         <View style={styles.headerTitleContainer}>
           <Ionicons name="calendar" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
@@ -24,38 +89,64 @@ export default function ExamRoutineScreen() {
         </View>
       </View>
 
-      <ScrollView style={styles.scrollContainer}>
-        <View style={styles.contentCard}>
-          <Text style={styles.title}>Exam Schedule</Text>
-          <Text style={styles.description}>
-            The standard Lorem Ipsum passage.{"\n\n"}
-            Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do
-            eiusmod tempor incididunt ut labore et dolore magna aliqua.
-          </Text>
-
-          <View style={styles.routinePlaceholder}>
-            <Ionicons name="calendar-outline" size={48} color="#999" />
-            <Text style={styles.placeholderText}>Exam routine will be displayed here</Text>
-          </View>
-
-          <TouchableOpacity
-            style={styles.downloadButton}
-            onPress={() => Alert.alert("Info", "No file available to download yet.")}
-          >
-            <Ionicons name="download-outline" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
-            <Text style={styles.downloadButtonText}>Download Exam Routine</Text>
-          </TouchableOpacity>
+      {loading ? (
+        <View style={styles.centered}>
+          <ActivityIndicator size="large" color="#0C46C4" />
         </View>
-      </ScrollView>
+      ) : !routine ? (
+        <View style={styles.centered}>
+          <Ionicons name="calendar-outline" size={64} color="#CCC" />
+          <Text style={[styles.emptyTitle, { color: isDark ? "#FFFFFF" : "#333" }]}>Not Published Yet</Text>
+          <Text style={[styles.emptyText, { color: isDark ? "#777" : "#999" }]}>
+            Your teacher hasn't published the exam routine yet. Check back later.
+          </Text>
+        </View>
+      ) : (
+        <ScrollView style={styles.scrollContainer}>
+          <View style={[styles.contentCard, { backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF" }]}>
+            <Text style={[styles.title, { color: isDark ? "#FFFFFF" : "#333" }]}>Exam Schedule</Text>
+
+            {routine.description ? (
+              <Text style={[styles.description, { color: isDark ? "#AAA" : "#666" }]}>{routine.description}</Text>
+            ) : null}
+
+            <View style={[styles.fileSection, { backgroundColor: isDark ? "#2A2A2A" : "#F0F4FF", borderColor: isDark ? "#444" : "#C5D5FF" }]}>
+              <View style={styles.fileRow}>
+                <Ionicons name="document-attach" size={24} color="#0C46C4" />
+                <View style={styles.fileInfo}>
+                  <Text style={[styles.fileName, { color: isDark ? "#FFFFFF" : "#333" }]} numberOfLines={2}>
+                    {routine.fileName}
+                  </Text>
+                  <Text style={[styles.fileDate, { color: isDark ? "#777" : "#999" }]}>
+                    Published: {formatDate(routine.publishedAt)}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={[styles.downloadButton, downloading && styles.downloadButtonDisabled]}
+              onPress={handleDownload}
+              disabled={downloading}
+            >
+              {downloading ? (
+                <ActivityIndicator color="#FFFFFF" style={{ marginRight: 8 }} />
+              ) : (
+                <Ionicons name="download-outline" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
+              )}
+              <Text style={styles.downloadButtonText}>
+                {downloading ? "Opening..." : "Download Exam Routine"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F5F5F5",
-  },
+  container: { flex: 1 },
   header: {
     backgroundColor: "#0C46C4",
     flexDirection: "row",
@@ -64,22 +155,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 16,
   },
-  headerTitleContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#FFFFFF",
-    letterSpacing: 1,
-  },
-  scrollContainer: {
-    flex: 1,
-    padding: 16,
-  },
+  headerTitleContainer: { flexDirection: "row", alignItems: "center" },
+  headerTitle: { fontSize: 18, fontWeight: "700", color: "#FFFFFF", letterSpacing: 1 },
+  centered: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40 },
+  emptyTitle: { fontSize: 18, fontWeight: "700", marginTop: 16 },
+  emptyText: { fontSize: 14, textAlign: "center", marginTop: 8, lineHeight: 22 },
+  scrollContainer: { flex: 1, padding: 16 },
   contentCard: {
-    backgroundColor: "#FFFFFF",
     borderRadius: 12,
     padding: 24,
     shadowColor: "#000",
@@ -88,35 +170,18 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
-  title: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#333",
-    marginBottom: 16,
-  },
-  description: {
-    fontSize: 13,
-    color: "#666",
-    lineHeight: 20,
-    marginBottom: 24,
-  },
-  routinePlaceholder: {
-    backgroundColor: "#F5F5F5",
+  title: { fontSize: 18, fontWeight: "700", marginBottom: 12 },
+  description: { fontSize: 14, lineHeight: 22, marginBottom: 20 },
+  fileSection: {
     borderRadius: 8,
-    padding: 40,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 24,
     borderWidth: 1,
-    borderColor: "#E0E0E0",
-    borderStyle: "dashed",
+    padding: 16,
+    marginBottom: 20,
   },
-  placeholderText: {
-    fontSize: 14,
-    color: "#999",
-    marginTop: 12,
-    textAlign: "center",
-  },
+  fileRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  fileInfo: { flex: 1 },
+  fileName: { fontSize: 14, fontWeight: "600", marginBottom: 4 },
+  fileDate: { fontSize: 12 },
   downloadButton: {
     backgroundColor: "#0C46C4",
     borderRadius: 8,
@@ -125,9 +190,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  downloadButtonText: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "600",
-  },
+  downloadButtonDisabled: { backgroundColor: "#90caf9" },
+  downloadButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
 });

@@ -8,8 +8,12 @@ import {
 } from "react-native";
 import React from "react";
 import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "../../themes/use-theme";
 
 export default function StudentAttendanceScreen() {
+  const theme = useTheme();
+  const isDark = theme.current === "dark";
+
   const attendanceData = [
     { date: "2024-03-18", status: "Present", subject: "Mathematics" },
     { date: "2024-03-17", status: "Present", subject: "English" },
@@ -26,10 +30,9 @@ export default function StudentAttendanceScreen() {
   const attendancePercentage = ((presentDays / totalDays) * 100).toFixed(1);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: isDark ? "#121212" : "#F5F5F5" }]}>
       <StatusBar barStyle="light-content" backgroundColor="#0C46C4" />
 
-      {/* Header - no menu icon */}
       <View style={styles.header}>
         <View style={styles.headerTitleContainer}>
           <Ionicons name="checkmark-done" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
@@ -37,29 +40,27 @@ export default function StudentAttendanceScreen() {
         </View>
       </View>
 
-      {/* Attendance Summary */}
-      <View style={styles.summaryCard}>
-        <Text style={styles.summaryTitle}>Attendance Summary</Text>
+      <View style={[styles.summaryCard, { backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF" }]}>
+        <Text style={[styles.summaryTitle, { color: isDark ? "#FFFFFF" : "#333" }]}>Attendance Summary</Text>
         <View style={styles.summaryStats}>
           <View style={styles.statItem}>
             <Text style={styles.statValue}>{attendancePercentage}%</Text>
-            <Text style={styles.statLabel}>Attendance</Text>
+            <Text style={[styles.statLabel, { color: isDark ? "#AAA" : "#666" }]}>Attendance</Text>
           </View>
           <View style={styles.statItem}>
             <Text style={styles.statValue}>{presentDays}</Text>
-            <Text style={styles.statLabel}>Present</Text>
+            <Text style={[styles.statLabel, { color: isDark ? "#AAA" : "#666" }]}>Present</Text>
           </View>
           <View style={styles.statItem}>
             <Text style={styles.statValue}>{totalDays - presentDays}</Text>
-            <Text style={styles.statLabel}>Absent</Text>
+            <Text style={[styles.statLabel, { color: isDark ? "#AAA" : "#666" }]}>Absent</Text>
           </View>
         </View>
       </View>
 
-      {/* Attendance List */}
       <ScrollView style={styles.scrollContainer}>
         {attendanceData.map((item, index) => (
-          <View key={index} style={styles.attendanceItem}>
+          <View key={index} style={[styles.attendanceItem, { backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF" }]}>
             <View style={styles.attendanceLeft}>
               <View
                 style={[
@@ -68,8 +69,8 @@ export default function StudentAttendanceScreen() {
                 ]}
               />
               <View style={styles.attendanceInfo}>
-                <Text style={styles.subjectText}>{item.subject}</Text>
-                <Text style={styles.dateText}>{item.date}</Text>
+                <Text style={[styles.subjectText, { color: isDark ? "#FFFFFF" : "#333" }]}>{item.subject}</Text>
+                <Text style={[styles.dateText, { color: isDark ? "#777" : "#999" }]}>{item.date}</Text>
               </View>
             </View>
             <View
@@ -95,10 +96,7 @@ export default function StudentAttendanceScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F5F5F5",
-  },
+  container: { flex: 1 },
   header: {
     backgroundColor: "#0C46C4",
     alignItems: "center",
@@ -106,18 +104,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 16,
   },
-  headerTitleContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#FFFFFF",
-    letterSpacing: 1,
-  },
+  headerTitleContainer: { flexDirection: "row", alignItems: "center" },
+  headerTitle: { fontSize: 18, fontWeight: "700", color: "#FFFFFF", letterSpacing: 1 },
   summaryCard: {
-    backgroundColor: "#FFFFFF",
     margin: 16,
     padding: 20,
     borderRadius: 12,
@@ -127,35 +116,13 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
-  summaryTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#333",
-    marginBottom: 16,
-  },
-  summaryStats: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-  },
-  statItem: {
-    alignItems: "center",
-  },
-  statValue: {
-    fontSize: 24,
-    fontWeight: "700",
-    color: "#0C46C4",
-    marginBottom: 4,
-  },
-  statLabel: {
-    fontSize: 12,
-    color: "#666",
-  },
-  scrollContainer: {
-    flex: 1,
-    paddingHorizontal: 16,
-  },
+  summaryTitle: { fontSize: 16, fontWeight: "700", marginBottom: 16 },
+  summaryStats: { flexDirection: "row", justifyContent: "space-around" },
+  statItem: { alignItems: "center" },
+  statValue: { fontSize: 24, fontWeight: "700", color: "#0C46C4", marginBottom: 4 },
+  statLabel: { fontSize: 12 },
+  scrollContainer: { flex: 1, paddingHorizontal: 16 },
   attendanceItem: {
-    backgroundColor: "#FFFFFF",
     borderRadius: 12,
     padding: 16,
     marginBottom: 12,
@@ -168,37 +135,11 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
     elevation: 2,
   },
-  attendanceLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-  },
-  statusIndicator: {
-    width: 4,
-    height: 40,
-    borderRadius: 2,
-    marginRight: 12,
-  },
-  attendanceInfo: {
-    flex: 1,
-  },
-  subjectText: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: "#333",
-    marginBottom: 4,
-  },
-  dateText: {
-    fontSize: 12,
-    color: "#999",
-  },
-  statusBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: "600",
-  },
+  attendanceLeft: { flexDirection: "row", alignItems: "center", flex: 1 },
+  statusIndicator: { width: 4, height: 40, borderRadius: 2, marginRight: 12 },
+  attendanceInfo: { flex: 1 },
+  subjectText: { fontSize: 15, fontWeight: "600", marginBottom: 4 },
+  dateText: { fontSize: 12 },
+  statusBadge: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
+  statusText: { fontSize: 12, fontWeight: "600" },
 });

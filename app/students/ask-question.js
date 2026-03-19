@@ -16,78 +16,74 @@ import {
 import React, { useState } from "react";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import * as DocumentPicker from "expo-document-picker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useTheme } from "../../themes/use-theme";
 
 export default function AskQuestionScreen() {
   const router = useRouter();
-  const [question, setQuestion] = useState("");
-  const [file, setFile] = useState(null);
-  const [isSending, setIsSending] = useState(false);
+  const [questionText, setQuestionText] = useState("");
+  const [options, setOptions] = useState(["", "", "", ""]);
+  const [correctIndex, setCorrectIndex] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
 
-  const handleUploadFile = async () => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: "*/*",                  // any file type
-        copyToCacheDirectory: true,
-      });
+  // Get theme colors
+  const theme = useTheme();
+  const isDark = theme.current === "dark";
 
-      if (!result.canceled) {
-        const picked = result.assets[0];
-        setFile(picked);
-        Alert.alert("File Selected", picked.name);
-      }
-    } catch (error) {
-      Alert.alert("Error", "Failed to pick a file.");
-      console.error(error);
-    }
+  const updateOption = (index, value) => {
+    const updated = [...options];
+    updated[index] = value;
+    setOptions(updated);
   };
 
-  const handleAskQuestion = async () => {
-    if (!question.trim()) {
-      Alert.alert("Error", "Please enter your question.");
+  const handleSave = async () => {
+    if (!questionText.trim()) {
+      Alert.alert("Error", "Please enter the question.");
+      return;
+    }
+    if (options.some((o) => !o.trim())) {
+      Alert.alert("Error", "Please fill in all 4 options.");
+      return;
+    }
+    if (correctIndex === null) {
+      Alert.alert("Error", "Please select the correct answer by tapping the circle.");
       return;
     }
 
-    setIsSending(true);
+    setIsSaving(true);
     Keyboard.dismiss();
 
     try {
-      const newQuestion = {
+      const newQ = {
         id: Date.now().toString(),
-        text: question.trim(),
-        options: ["Option A", "Option B", "Option C", "Option D"],
-        correctIndex: 0,
-        fileName: file?.name || null,
-        fileUri: file?.uri || null,
-        submittedAt: new Date().toISOString(),
+        text: questionText.trim(),
+        options: options.map((o) => o.trim()),
+        correctIndex,
+        createdAt: new Date().toISOString(),
       };
 
-      // Load existing questions and add new one
       const stored = await AsyncStorage.getItem("quizQuestions");
-      const existing = stored ? JSON.parse(stored) : [];
-      existing.push(newQuestion);
-      await AsyncStorage.setItem("quizQuestions", JSON.stringify(existing));
+      const all = stored ? JSON.parse(stored) : [];
+      all.push(newQ);
+      await AsyncStorage.setItem("quizQuestions", JSON.stringify(all));
 
-      Alert.alert("Success", "Question added successfully!", [
+      Alert.alert("Saved!", "Question added successfully.", [
         { text: "OK", onPress: () => router.back() },
       ]);
-
-      setQuestion("");
-      setFile(null);
-    } catch (error) {
-      console.error("Save error:", error);
-      Alert.alert("Error", "Failed to save question. Please try again.");
+    } catch (e) {
+      Alert.alert("Error", "Failed to save question.");
     } finally {
-      setIsSending(false);
+      setIsSaving(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0C46C4" />
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
+      <StatusBar
+        barStyle={isDark ? "light-content" : "dark-content"}
+        backgroundColor="#0C46C4"
+      />
 
-      {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTitleContainer}>
           <Ionicons name="help-circle" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
@@ -100,66 +96,101 @@ export default function AskQuestionScreen() {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <ScrollView
-          style={styles.scrollContainer}
+          contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.contentCard}>
-            <Text style={styles.label}>Ask your Question Below</Text>
+          <View style={[styles.contentCard, { backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF" }]}>
+
+            {/* Question */}
+            <Text style={[styles.label, { color: theme.color }]}>Question *</Text>
             <TextInput
-              style={styles.questionInput}
+              style={[
+                styles.questionInput,
+                {
+                  color: theme.color,
+                  borderColor: isDark ? "#444" : "#D0D0D0",
+                  backgroundColor: isDark ? "#2A2A2A" : "#FFFFFF",
+                },
+              ]}
               placeholder="Type your question here..."
-              placeholderTextColor="#999"
-              value={question}
-              onChangeText={setQuestion}
+              placeholderTextColor={isDark ? "#777" : "#999"}
+              value={questionText}
+              onChangeText={setQuestionText}
               multiline
               textAlignVertical="top"
-              blurOnSubmit={true}
-              onSubmitEditing={Keyboard.dismiss}
             />
 
-            {/* Upload File Button — uses DocumentPicker, not ImagePicker */}
-            <TouchableOpacity style={styles.uploadButton} onPress={handleUploadFile}>
-              <Text style={styles.uploadButtonText}>Upload File</Text>
-            </TouchableOpacity>
+            {/* Options */}
+            <Text style={[styles.label, { color: theme.color }]}>
+              Options — tap the ⭕ circle to mark the correct answer *
+            </Text>
 
-            {/* Show selected file name + remove option */}
-            {file && (
-              <View style={styles.fileContainer}>
-                <View style={styles.fileInfo}>
-                  <Ionicons name="document-attach" size={22} color="#0C46C4" />
-                  <Text style={styles.fileName} numberOfLines={1}>
-                    {file.name}
-                  </Text>
-                </View>
-                <TouchableOpacity onPress={() => setFile(null)}>
-                  <Ionicons name="close-circle" size={22} color="#FF0000" />
+            {options.map((opt, index) => (
+              <View key={index} style={styles.optionRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.correctBtn,
+                    correctIndex === index && styles.correctBtnSelected,
+                  ]}
+                  onPress={() => setCorrectIndex(index)}
+                >
+                  <Ionicons
+                    name={correctIndex === index ? "checkmark-circle" : "ellipse-outline"}
+                    size={24}
+                    color={correctIndex === index ? "#FFFFFF" : "#0C46C4"}
+                  />
                 </TouchableOpacity>
+
+                <TextInput
+                  style={[
+                    styles.optionInput,
+                    {
+                      color: theme.color,
+                      borderColor: isDark ? "#444" : "#D0D0D0",
+                      backgroundColor: isDark ? "#2A2A2A" : "#FFFFFF",
+                    },
+                    correctIndex === index && styles.optionInputCorrect,
+                  ]}
+                  placeholder={`Option ${index + 1}`}
+                  placeholderTextColor={isDark ? "#777" : "#999"}
+                  value={opt}
+                  onChangeText={(v) => updateOption(index, v)}
+                />
+              </View>
+            ))}
+
+            {correctIndex !== null && (
+              <View style={styles.correctHintBox}>
+                <Ionicons name="checkmark-circle" size={16} color="#4CAF50" />
+                <Text style={styles.correctHint}>
+                  Correct answer: Option {correctIndex + 1} — {options[correctIndex] || "..."}
+                </Text>
               </View>
             )}
-          </View>
-        </ScrollView>
 
-        {/* Ask Question Button */}
-        <View style={styles.bottomContainer}>
+          </View>
+
+          {/* Save Button */}
           <TouchableOpacity
-            style={[styles.askButton, isSending && styles.buttonDisabled]}
-            onPress={handleAskQuestion}
-            disabled={isSending}
+            style={[styles.saveButton, isSaving && styles.saveButtonDisabled]}
+            onPress={handleSave}
+            disabled={isSaving}
           >
-            {isSending ? (
-              <ActivityIndicator color="#ffffff" />
+            {isSaving ? (
+              <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.askButtonText}>Ask Question</Text>
+              <Text style={styles.saveButtonText}>Save Question</Text>
             )}
           </TouchableOpacity>
-        </View>
+
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F5F5F5" },
+  container: { flex: 1 },
   header: {
     backgroundColor: "#0C46C4",
     flexDirection: "row",
@@ -170,64 +201,70 @@ const styles = StyleSheet.create({
   },
   headerTitleContainer: { flexDirection: "row", alignItems: "center" },
   headerTitle: { fontSize: 18, fontWeight: "700", color: "#FFFFFF", letterSpacing: 1 },
-  scrollContainer: { flex: 1 },
+  scrollContent: { padding: 16, paddingBottom: 40 },
   contentCard: {
-    backgroundColor: "#FFFFFF",
-    padding: 24,
-    margin: 16,
+    padding: 20,
     borderRadius: 12,
+    marginBottom: 20,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
     elevation: 3,
   },
-  label: { fontSize: 14, color: "#333", marginBottom: 10, fontWeight: "500" },
+  label: { fontSize: 14, fontWeight: "500", marginBottom: 10, marginTop: 4 },
   questionInput: {
     borderWidth: 1,
-    borderColor: "#D0D0D0",
     borderRadius: 8,
-    padding: 16,
-    minHeight: 250,
+    padding: 14,
+    minHeight: 100,
+    fontSize: 15,
     textAlignVertical: "top",
     marginBottom: 20,
-    backgroundColor: "#FFFFFF",
-    fontSize: 14,
   },
-  uploadButton: {
-    backgroundColor: "#0C46C4",
-    borderRadius: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    alignSelf: "flex-start",
-  },
-  uploadButtonText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600" },
-  fileContainer: {
-    marginTop: 14,
+  optionRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: "#F0F4FF",
-    padding: 12,
-    borderRadius: 8,
+    marginBottom: 12,
+    gap: 10,
+  },
+  correctBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: "#0C46C4",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  correctBtnSelected: { backgroundColor: "#0C46C4" },
+  optionInput: {
+    flex: 1,
     borderWidth: 1,
-    borderColor: "#C5D5FF",
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 14,
   },
-  fileInfo: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1, marginRight: 8 },
-  fileName: { fontSize: 13, color: "#0C46C4", fontWeight: "500", flex: 1 },
-  bottomContainer: {
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 24,
-    paddingVertical: 16,
-    borderTopWidth: 1,
-    borderTopColor: "#E0E0E0",
+  optionInputCorrect: {
+    borderColor: "#4CAF50",
+    backgroundColor: "#F1FFF3",
   },
-  askButton: {
+  correctHintBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#F1FFF3",
+    padding: 10,
+    borderRadius: 8,
+    marginTop: 4,
+  },
+  correctHint: { fontSize: 13, color: "#2E7D32", fontWeight: "500" },
+  saveButton: {
     backgroundColor: "#0C46C4",
     borderRadius: 8,
-    paddingVertical: 14,
+    paddingVertical: 16,
     alignItems: "center",
   },
-  buttonDisabled: { backgroundColor: "#90caf9" },
-  askButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
+  saveButtonDisabled: { backgroundColor: "#90caf9" },
+  saveButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
 });
